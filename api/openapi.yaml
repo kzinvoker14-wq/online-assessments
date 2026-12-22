@@ -1,0 +1,548 @@
+openapi: 3.0.3
+info:
+  title: Online Assessment API
+  version: 1.0.0
+  description: |
+    Сервис онлайн-экзаменов. Преподаватель создаёт экзамен с вопросами и публикует его,
+    студент проходит попытку с ограничением по времени, сервер проверяет ответы.
+
+    Порядок работы в Swagger: зарегистрироваться (register), войти (login),
+    скопировать token в кнопку Authorize.
+servers:
+  - url: http://localhost:8080
+tags:
+  - name: auth
+  - name: exams
+  - name: questions
+  - name: attempts
+
+paths:
+  /health:
+    get:
+      summary: Проверка, что сервис запущен
+      responses:
+        "200":
+          description: OK
+
+  /api/auth/register:
+    post:
+      tags: [auth]
+      summary: Регистрация пользователя
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RegisterRequest" }
+      responses:
+        "201":
+          description: Пользователь создан
+          headers:
+            Location: { $ref: "#/components/headers/Location" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /api/auth/login:
+    post:
+      tags: [auth]
+      summary: Вход, выдаёт JWT
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LoginRequest" }
+      responses:
+        "200":
+          description: Токен выдан
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LoginResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /api/users/{id}:
+    get:
+      tags: [auth]
+      summary: Свой профиль
+      security: [{ bearer: [] }]
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/exams:
+    get:
+      tags: [exams]
+      summary: Список экзаменов
+      description: Преподаватель получает свои экзамены, студент опубликованные.
+      security: [{ bearer: [] }]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Exam" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    post:
+      tags: [exams]
+      summary: Создать экзамен (teacher)
+      security: [{ bearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ExamRequest" }
+      responses:
+        "201":
+          description: Создан
+          headers:
+            Location: { $ref: "#/components/headers/Location" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Exam" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /api/exams/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [exams]
+      summary: Экзамен по id
+      security: [{ bearer: [] }]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Exam" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    put:
+      tags: [exams]
+      summary: Изменить экзамен (teacher, только неопубликованный)
+      security: [{ bearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ExamRequest" }
+      responses:
+        "200":
+          description: Изменён
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Exam" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+    delete:
+      tags: [exams]
+      summary: Удалить экзамен (teacher, если по нему нет попыток)
+      security: [{ bearer: [] }]
+      responses:
+        "204": { description: Удалён }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /api/exams/{id}/publish:
+    post:
+      tags: [exams]
+      summary: Опубликовать экзамен (teacher)
+      description: Нужен хотя бы один вопрос. После публикации экзамен и вопросы менять нельзя.
+      security: [{ bearer: [] }]
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200":
+          description: Опубликован
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Exam" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /api/exams/{id}/questions:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [questions]
+      summary: Вопросы экзамена с правильными ответами (teacher)
+      security: [{ bearer: [] }]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Question" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      tags: [questions]
+      summary: Добавить вопрос (teacher)
+      security: [{ bearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/QuestionRequest" }
+      responses:
+        "201":
+          description: Создан
+          headers:
+            Location: { $ref: "#/components/headers/Location" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Question" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /api/questions/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [questions]
+      summary: Вопрос по id (teacher)
+      security: [{ bearer: [] }]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Question" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    put:
+      tags: [questions]
+      summary: Изменить вопрос, варианты заменяются целиком (teacher)
+      security: [{ bearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/QuestionRequest" }
+      responses:
+        "200":
+          description: Изменён
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Question" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+    delete:
+      tags: [questions]
+      summary: Удалить вопрос (teacher)
+      security: [{ bearer: [] }]
+      responses:
+        "204": { description: Удалён }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /api/exams/{id}/attempts:
+    post:
+      tags: [attempts]
+      summary: Начать попытку (student)
+      description: Дедлайн считает сервер. Вопросы приходят без признака правильного ответа.
+      security: [{ bearer: [] }]
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "201":
+          description: Попытка начата
+          headers:
+            Location: { $ref: "#/components/headers/Location" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Attempt" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /api/exams/{id}/results:
+    get:
+      tags: [attempts]
+      summary: Ведомость результатов по экзамену (teacher)
+      security: [{ bearer: [] }]
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Result" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/attempts/{id}:
+    get:
+      tags: [attempts]
+      summary: Состояние попытки (владелец-студент или автор экзамена)
+      description: Если время вышло, а попытка открыта, сервер закрывает и оценивает её при этом запросе.
+      security: [{ bearer: [] }]
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Attempt" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/attempts/{id}/answers/{questionId}:
+    put:
+      tags: [attempts]
+      summary: Сохранить ответ на вопрос (student)
+      description: Повторный запрос перезаписывает ответ. После дедлайна ответ не принимается (409).
+      security: [{ bearer: [] }]
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+        - name: questionId
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AnswerRequest" }
+      responses:
+        "204": { description: Сохранён }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /api/attempts/{id}/submit:
+    post:
+      tags: [attempts]
+      summary: Завершить попытку и получить оценку (student)
+      security: [{ bearer: [] }]
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200":
+          description: Попытка оценена
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Attempt" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: { type: integer, format: int64, minimum: 1 }
+
+  headers:
+    Location:
+      description: URL созданного ресурса
+      schema: { type: string }
+
+  responses:
+    BadRequest:
+      description: Некорректный запрос
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Unauthorized:
+      description: Нет токена или неверные учётные данные
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Forbidden:
+      description: Роль не подходит
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    NotFound:
+      description: Ресурс не найден или недоступен
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Conflict:
+      description: Нарушено правило предметной области
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code: { type: string, example: validation_failed }
+            message: { type: string, example: некорректные данные запроса }
+            fields:
+              type: object
+              additionalProperties: { type: string }
+              example: { durationMinutes: "от 1 до 600 минут" }
+
+    RegisterRequest:
+      type: object
+      required: [email, password, fullName, role]
+      properties:
+        email: { type: string, example: teacher@satbayev.university }
+        password: { type: string, minLength: 8, example: password123 }
+        fullName: { type: string, example: Иванов Иван }
+        role: { type: string, enum: [teacher, student] }
+
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, example: teacher@satbayev.university }
+        password: { type: string, example: password123 }
+
+    LoginResponse:
+      type: object
+      properties:
+        token: { type: string }
+        expiresAt: { type: string, format: date-time }
+        user: { $ref: "#/components/schemas/User" }
+
+    User:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        email: { type: string }
+        fullName: { type: string }
+        role: { type: string, enum: [teacher, student] }
+
+    ExamRequest:
+      type: object
+      required: [title, durationMinutes]
+      properties:
+        title: { type: string, minLength: 3, maxLength: 200, example: Базы данных. Рубежный контроль }
+        description: { type: string, maxLength: 2000 }
+        durationMinutes: { type: integer, minimum: 1, maximum: 600, example: 30 }
+        maxAttempts: { type: integer, minimum: 1, maximum: 10, default: 1 }
+
+    Exam:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        title: { type: string }
+        description: { type: string }
+        durationMinutes: { type: integer }
+        maxAttempts: { type: integer }
+        isPublished: { type: boolean }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    QuestionRequest:
+      type: object
+      required: [text, kind, points, options]
+      properties:
+        text: { type: string, example: Какой оператор SQL удаляет строки? }
+        kind: { type: string, enum: [single, multiple] }
+        points: { type: integer, minimum: 1, maximum: 100, example: 2 }
+        position: { type: integer, minimum: 1 }
+        options:
+          type: array
+          minItems: 2
+          maxItems: 10
+          items:
+            type: object
+            required: [text, isCorrect]
+            properties:
+              text: { type: string }
+              isCorrect: { type: boolean }
+
+    Question:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        examId: { type: integer, format: int64 }
+        text: { type: string }
+        kind: { type: string, enum: [single, multiple] }
+        points: { type: integer }
+        position: { type: integer }
+        options:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: integer, format: int64 }
+              text: { type: string }
+              isCorrect: { type: boolean }
+
+    AnswerRequest:
+      type: object
+      required: [optionIds]
+      properties:
+        optionIds:
+          type: array
+          items: { type: integer, format: int64 }
+          example: [3]
+
+    Attempt:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        examId: { type: integer, format: int64 }
+        examTitle: { type: string }
+        status: { type: string, enum: [in_progress, submitted, expired] }
+        startedAt: { type: string, format: date-time }
+        deadlineAt: { type: string, format: date-time }
+        finishedAt: { type: string, format: date-time, nullable: true }
+        score: { type: integer, nullable: true }
+        maxScore: { type: integer, nullable: true }
+        questions:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: integer, format: int64 }
+              text: { type: string }
+              kind: { type: string }
+              points: { type: integer }
+              options:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id: { type: integer, format: int64 }
+                    text: { type: string }
+              answer:
+                type: object
+                nullable: true
+                properties:
+                  optionIds:
+                    type: array
+                    items: { type: integer, format: int64 }
+                  savedAt: { type: string, format: date-time }
+                  isCorrect: { type: boolean, description: Появляется после завершения попытки }
+                  pointsAwarded: { type: integer, description: Появляется после завершения попытки }
+
+    Result:
+      type: object
+      properties:
+        attemptId: { type: integer, format: int64 }
+        studentId: { type: integer, format: int64 }
+        studentName: { type: string }
+        studentEmail: { type: string }
+        status: { type: string }
+        startedAt: { type: string, format: date-time }
+        finishedAt: { type: string, format: date-time, nullable: true }
+        score: { type: integer, nullable: true }
+        maxScore: { type: integer, nullable: true }
