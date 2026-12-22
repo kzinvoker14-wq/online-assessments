@@ -1,0 +1,9 @@
+/bin/
+*.exe
+/api.out
+coverage.out
+
+.env
+
+.idea/
+.vscode/
