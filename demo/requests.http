@@ -1,0 +1,83 @@
+@base = http://localhost:8080
+
+### Регистрация преподавателя
+POST {{base}}/api/auth/register
+Content-Type: application/json
+
+{"email":"teacher@satbayev.university","password":"password123","fullName":"Преподаватель","role":"teacher"}
+
+### Регистрация студента
+POST {{base}}/api/auth/register
+Content-Type: application/json
+
+{"email":"student@satbayev.university","password":"password123","fullName":"Студент","role":"student"}
+
+### Вход преподавателя, скопируйте token в @teacher
+POST {{base}}/api/auth/login
+Content-Type: application/json
+
+{"email":"teacher@satbayev.university","password":"password123"}
+
+###
+@teacher = PASTE_TEACHER_TOKEN
+@student = PASTE_STUDENT_TOKEN
+
+### Создать экзамен -> 201 + Location
+POST {{base}}/api/exams
+Authorization: Bearer {{teacher}}
+Content-Type: application/json
+
+{"title":"Базы данных. Рубежный контроль","description":"SQL","durationMinutes":20,"maxAttempts":2}
+
+### Добавить вопрос
+POST {{base}}/api/exams/1/questions
+Authorization: Bearer {{teacher}}
+Content-Type: application/json
+
+{"text":"Какой оператор удаляет строки таблицы?","kind":"single","points":2,
+ "options":[{"text":"DELETE","isCorrect":true},{"text":"DROP","isCorrect":false}]}
+
+### Изменить экзамен
+PUT {{base}}/api/exams/1
+Authorization: Bearer {{teacher}}
+Content-Type: application/json
+
+{"title":"Базы данных. РК-1","description":"SQL","durationMinutes":25,"maxAttempts":2}
+
+### Опубликовать
+POST {{base}}/api/exams/1/publish
+Authorization: Bearer {{teacher}}
+
+### Ошибка валидации -> 400
+POST {{base}}/api/exams
+Authorization: Bearer {{teacher}}
+Content-Type: application/json
+
+{"title":"Э","durationMinutes":0}
+
+### Нет такого экзамена -> 404
+GET {{base}}/api/exams/999999
+Authorization: Bearer {{teacher}}
+
+### Начать попытку (студент)
+POST {{base}}/api/exams/1/attempts
+Authorization: Bearer {{student}}
+
+### Ответить на вопрос
+PUT {{base}}/api/attempts/1/answers/1
+Authorization: Bearer {{student}}
+Content-Type: application/json
+
+{"optionIds":[1]}
+
+### Завершить попытку
+POST {{base}}/api/attempts/1/submit
+Authorization: Bearer {{student}}
+
+### Ведомость
+GET {{base}}/api/exams/1/results
+Authorization: Bearer {{teacher}}
+
+### Удалить экзамен (409, если есть попытки)
+DELETE {{base}}/api/exams/1
+Authorization: Bearer {{teacher}}
